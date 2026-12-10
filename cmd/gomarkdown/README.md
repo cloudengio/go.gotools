@@ -1,4 +1,5 @@
 # [cloudeng.io/go/cmd/gomarkdown](https://pkg.go.dev/cloudeng.io/go/cmd/gomarkdown?tab=doc)
+[![CircleCI](https://circleci.com/gh/cloudengio/go.gotools.svg?style=svg)](https://circleci.com/gh/cloudengio/go.gotools) [![Go Report Card](https://goreportcard.com/badge/cloudeng.io/go/cmd/gomarkdown)](https://goreportcard.com/report/cloudeng.io/go/cmd/gomarkdown)
 
 
 # Usage of `gomarkdown`

@@ -9,7 +9,7 @@ import cloudeng.io/go/cmd/goannotate/annotators/functions
 ## Constants
 ### LogCallWithContextDescription
 ```go
-LogCallWithContextDescription = `
+const LogCallWithContextDescription = `
 LogCallWithContext provides a functon call generator for generating calls to
 functions with the following signature:
 
@@ -25,17 +25,15 @@ call according to cloudeng.io/go/derive.ArgsForParams and ArgsForResults.
 The logging function must return a function that is defered to capture named
 results and log them on function exit.
 `
-
 ```
 LogCallWithContextDescription documents LogCallWithContext.
 
 ### SimpleLogCallDescription
 ```go
-SimpleLogCallDescription = `
+const SimpleLogCallDescription = `
 SimpleLogCall provides a functon call generator for generating calls to
 functions with the same signature log.Callf and fmt.Printf.
 `
-
 ```
 SimpleLogCallDescription documents SimpleLogCall.
 

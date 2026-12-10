@@ -29,13 +29,14 @@ HitMask encodes the type of object found in a given file.
 ### Constants
 ### HasComment, HasFunction, HasInterface
 ```go
-// HasComment is set if the current file contains a comment.
-HasComment HitMask = 1 << iota
-// HasFunction is set if the current file contains a function.
-HasFunction
-// HasInterface is set if the current file contains an interface.
-HasInterface
-
+const (
+	// HasComment is set if the current file contains a comment.
+	HasComment HitMask = 1 << iota
+	// HasFunction is set if the current file contains a function.
+	HasFunction
+	// HasInterface is set if the current file contains an interface.
+	HasInterface
+)
 ```
 
 

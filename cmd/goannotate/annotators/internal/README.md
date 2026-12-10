@@ -9,8 +9,7 @@ import cloudeng.io/go/cmd/goannotate/annotators/internal
 ## Constants
 ### DocTagName
 ```go
-DocTagName = "annotator"
-
+const DocTagName = "annotator"
 ```
 DocTagName is the struct tag used to document annotator configuration
 fields.
