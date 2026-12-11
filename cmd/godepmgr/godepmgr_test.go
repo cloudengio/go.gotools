@@ -470,7 +470,7 @@ replace cloudeng.io/local => ./local
 }
 
 func TestCLIDispatchHelp(t *testing.T) {
-	cli := createCLI()
+	cli := createCLI(&GlobalFlags{})
 	var out bytes.Buffer
 	cli.SetOutput(&out)
 	if err := cli.DispatchWithArgs(t.Context(), "godepmgr", "help"); err != nil && !errors.Is(err, flag.ErrHelp) {
@@ -529,7 +529,7 @@ func TestCLIFlagDefaultsAndEnum(t *testing.T) {
 		t.Errorf("update-latest --mod-tidy default = %q, want %q", uf.ModTidy.Value, tidyNever)
 	}
 
-	cli := createCLI()
+	cli := createCLI(&GlobalFlags{})
 	var out bytes.Buffer
 	cli.SetOutput(&out)
 	if err := cli.DispatchWithArgs(t.Context(), "godepmgr", "modtidy", "--mod-tidy=invalid"); err == nil {

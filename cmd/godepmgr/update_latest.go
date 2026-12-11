@@ -233,7 +233,9 @@ func updateModuleDeps(
 		return true, nil
 	}
 	fmt.Fprintf(out, "updating %s (%s): %s\n", relDir, m.Path, strings.Join(specs, " "))
-	args := append([]string{"get"}, specs...)
+	args := make([]string, 0, 1+len(specs))
+	args = append(args, "get")
+	args = append(args, specs...)
 	if _, stderr, err := runner.Run(ctx, m.Dir, moduleEnv, "go", args...); err != nil {
 		return false, cmdError("go get", m.Dir, err, stderr)
 	}
@@ -244,5 +246,5 @@ func isVersionAtSHA(version, sha string) bool {
 	if len(sha) < 12 {
 		return version == sha
 	}
-	return strings.Contains(version, sha[:12])
+	return strings.HasSuffix(strings.TrimSuffix(version, "+incompatible"), "-"+sha[:12])
 }

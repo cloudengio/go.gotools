@@ -51,12 +51,14 @@ type UpdateLatestFlags struct {
 	ModTidy flags.Enum[tidyMode] `subcmd:"mod-tidy,never,'which other modules to tidy after updating: always, never, or modreplace; modules that go get ran in are always tidied'"`
 }
 
-var globalFlags GlobalFlags
-
-func createCLI() *subcmd.CommandSetYAML {
+func createCLI(gf *GlobalFlags) *subcmd.CommandSetYAML {
 	cmdSet := subcmd.MustFromYAML(cmdSpec)
-	cmdSet.Set("modtidy").MustRunner(modTidyCmd, &ModTidyFlags{})
-	cmdSet.Set("update-latest").MustRunner(updateLatestCmd, &UpdateLatestFlags{})
+	cmdSet.Set("modtidy").MustRunner(func(ctx context.Context, values any, args []string) error {
+		return modTidyCmd(ctx, gf, values, args)
+	}, &ModTidyFlags{})
+	cmdSet.Set("update-latest").MustRunner(func(ctx context.Context, values any, args []string) error {
+		return updateLatestCmd(ctx, gf, values, args)
+	}, &UpdateLatestFlags{})
 	return cmdSet
 }
 
@@ -67,26 +69,26 @@ func targetDir(args []string) string {
 	return "."
 }
 
-func globalOptions() options {
+func (gf *GlobalFlags) options() options {
 	return options{
-		DryRun:           globalFlags.DryRun,
-		Force:            globalFlags.Force,
-		Verbose:          globalFlags.Verbose,
-		CwdToGitToplevel: globalFlags.CwdToGitToplevel,
+		DryRun:           gf.DryRun,
+		Force:            gf.Force,
+		Verbose:          gf.Verbose,
+		CwdToGitToplevel: gf.CwdToGitToplevel,
 	}
 }
 
-func modTidyCmd(ctx context.Context, values any, args []string) error {
+func modTidyCmd(ctx context.Context, gf *GlobalFlags, values any, args []string) error {
 	mf := values.(*ModTidyFlags)
-	opts := globalOptions()
+	opts := gf.options()
 	opts.ModTidy = mf.ModTidy.Value
 	return tidyRepo(ctx, targetDir(args), opts, os.Stdout, execRunner{})
 }
 
-func updateLatestCmd(ctx context.Context, values any, args []string) error {
+func updateLatestCmd(ctx context.Context, gf *GlobalFlags, values any, args []string) error {
 	uf := values.(*UpdateLatestFlags)
 	opts := updateOptions{
-		options: globalOptions(),
+		options: gf.options(),
 		GoWork:  uf.GoWork,
 		Branch:  uf.Branch,
 	}
@@ -96,8 +98,9 @@ func updateLatestCmd(ctx context.Context, values any, args []string) error {
 
 func main() {
 	ctx, cancel := context.WithCancelCause(context.Background())
-	cli := createCLI()
-	fs := subcmd.NewFlagSet().MustRegisterFlagStruct(&globalFlags, nil, nil)
+	var gf GlobalFlags
+	cli := createCLI(&gf)
+	fs := subcmd.NewFlagSet().MustRegisterFlagStruct(&gf, nil, nil)
 	cli.WithGlobalFlags(fs)
 
 	cmdutil.HandleSignals(func() { cancel(cmdutil.ErrInterrupt) }, os.Interrupt, syscall.SIGTERM)

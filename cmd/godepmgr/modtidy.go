@@ -154,7 +154,7 @@ func processModules(ctx context.Context, absRoot string, graph *moduleGraph, mod
 			continue
 		}
 		if len(scc) == 1 {
-			if err := processSingleModule(ctx, absRoot, scc[0], graph.deps[scc[0].Dir], tidied, opts, out, runner); err != nil {
+			if _, err := processModule(ctx, absRoot, scc[0], graph.deps[scc[0].Dir], tidied, opts, mustCheck(scc[0], opts), opts.Verbose, out, runner); err != nil {
 				return err
 			}
 			continue
@@ -190,24 +190,24 @@ func mustCheck(m *moduleInfo, opts options) bool {
 	return opts.Force || (opts.DryRun && opts.MustTidy[m.Dir])
 }
 
-func processSingleModule(ctx context.Context, absRoot string, m *moduleInfo, deps []*moduleInfo, tidied map[string]bool, opts options, out io.Writer, runner cmdRunner) error {
+func processModule(ctx context.Context, absRoot string, m *moduleInfo, deps []*moduleInfo, tidied map[string]bool, opts options, force, logOK bool, out io.Writer, runner cmdRunner) (bool, error) {
 	relDir := displayDir(absRoot, m.Dir)
 	depTidied := hasTidiedDep(deps, tidied)
-	needs, diff, err := checkNeedsTidy(ctx, runner, m.Dir, mustCheck(m, opts))
+	needs, diff, err := checkNeedsTidy(ctx, runner, m.Dir, force)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !needs {
-		if opts.Verbose {
+		if logOK {
 			fmt.Fprintf(out, "ok: %s (%s)\n", relDir, m.Path)
 		}
-		return nil
+		return false, nil
 	}
 	if err := applyTidy(ctx, runner, m, relDir, depTidied, diff, opts, out); err != nil {
-		return err
+		return false, err
 	}
 	tidied[m.Dir] = true
-	return nil
+	return true, nil
 }
 
 func processCyclicSCC(ctx context.Context, absRoot string, scc []*moduleInfo, deps map[string][]*moduleInfo, tidied map[string]bool, opts options, out io.Writer, runner cmdRunner) error {
@@ -218,24 +218,13 @@ func processCyclicSCC(ctx context.Context, absRoot string, scc []*moduleInfo, de
 	for pass := range maxPasses {
 		changed := false
 		for _, m := range scc {
-			relDir := displayDir(absRoot, m.Dir)
-			depTidied := hasTidiedDep(deps[m.Dir], tidied)
-			force := mustCheck(m, opts) && pass == 0
-			needs, diff, err := checkNeedsTidy(ctx, runner, m.Dir, force)
+			modChanged, err := processModule(ctx, absRoot, m, deps[m.Dir], tidied, opts, mustCheck(m, opts) && pass == 0, opts.Verbose && pass == 0, out, runner)
 			if err != nil {
 				return err
 			}
-			if !needs {
-				if opts.Verbose && pass == 0 {
-					fmt.Fprintf(out, "ok: %s (%s)\n", relDir, m.Path)
-				}
-				continue
+			if modChanged {
+				changed = true
 			}
-			if err := applyTidy(ctx, runner, m, relDir, depTidied, diff, opts, out); err != nil {
-				return err
-			}
-			tidied[m.Dir] = true
-			changed = true
 		}
 		if !changed {
 			return nil
