@@ -12,8 +12,7 @@ types and function signatures that can be used when generating annotations.
 ## Constants
 ### ContextType
 ```go
-ContextType = "context.Context"
-
+const ContextType = "context.Context"
 ```
 ContextType is the standard go context type.
 

@@ -11,6 +11,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -20,6 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"cloudeng.io/go/internal/gowork"
 	"golang.org/x/mod/modfile"
 )
 
@@ -106,12 +108,7 @@ func main() {
 func processDependencies(inWorkspace map[string]string, workDir string, modFile *modfile.File, moduleRoot string, apply bool) error {
 	var errs []error
 	for modPath, dir := range inWorkspace {
-		isInRepo, err := isSubdir(workDir, dir)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("error checking paths for %s: %w", dir, err))
-			continue
-		}
-		if isInRepo && modFile.Module.Mod.Path != modPath {
+		if gowork.IsSubdir(workDir, dir) && modFile.Module.Mod.Path != modPath {
 			rp, err := filepath.Rel(moduleRoot, dir)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("error computing relative path for %s: %w", dir, err))
@@ -152,56 +149,19 @@ func readGomod() (*modfile.File, error) {
 }
 
 func readGowork() (map[string]string, string, error) {
-	workFile, err := findGoWork()
+	workFile, err := gowork.Find(context.Background(), "")
 	if err != nil {
-		return nil, "", fmt.Errorf("no go.work file found: %w", err)
+		return nil, "", err
 	}
-
-	data, err := os.ReadFile(workFile)
+	workModules, err := gowork.Modules(workFile)
 	if err != nil {
-		return nil, "", fmt.Errorf("error reading %s: %w", workFile, err)
-	}
-
-	workModules, err := workspaceModules(workFile, data)
-	if err != nil {
-		return nil, "", fmt.Errorf("error parsing workspace: %w", err)
-	}
-
-	return workModules, filepath.Dir(workFile), nil
-}
-
-// workspaceModules parses a go.work file and returns a map of
-// module path → absolute local directory for each use directive.
-func workspaceModules(workFile string, workData []byte) (map[string]string, error) {
-	workFileParsed, err := modfile.ParseWork(workFile, workData, nil)
-	if err != nil {
-		return nil, err
-	}
-	workDir := filepath.Dir(workFile)
-	modules := make(map[string]string, len(workFileParsed.Use))
-	for _, use := range workFileParsed.Use {
-		abs := filepath.Join(workDir, use.Path)
-		modPath, err := modulePathFromGoMod(abs)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
-			continue
+		if workModules == nil {
+			return nil, "", err
 		}
-		modules[modPath] = abs
+		// Modules that could be read are still usable.
+		fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
 	}
-	return modules, nil
-}
-
-// findGoWork returns the path to the active go.work file via 'go env GOWORK'.
-func findGoWork() (string, error) {
-	out, err := exec.Command("go", "env", "GOWORK").Output()
-	if err != nil {
-		return "", fmt.Errorf("go env GOWORK: %w", err)
-	}
-	path := strings.TrimSpace(string(out))
-	if path == "" || path == "off" {
-		return "", fmt.Errorf("no active go.work file")
-	}
-	return path, nil
+	return workModules, filepath.Dir(workFile), nil
 }
 
 func readMatchedDeps(targetPkg string, prefix string) (map[string]bool, string, error) {
@@ -239,39 +199,4 @@ func readMatchedDeps(targetPkg string, prefix string) (map[string]bool, string, 
 		}
 	}
 	return matchedDeps, pkg.Root, nil
-}
-
-// modulePathFromGoMod reads the module path from the go.mod file in dir.
-func modulePathFromGoMod(dir string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(dir, "go.mod")) //nolint:gosec // G304 is too restrictive for this use case
-	if err != nil {
-		return "", fmt.Errorf("read go.mod in %s: %w", dir, err)
-	}
-	f, err := modfile.Parse("go.mod", data, nil)
-	if err != nil {
-		return "", fmt.Errorf("parse go.mod in %s: %w", dir, err)
-	}
-	if f.Module == nil {
-		return "", fmt.Errorf("no module directive in %s/go.mod", dir)
-	}
-	return f.Module.Mod.Path, nil
-}
-
-func isSubdir(parent, child string) (bool, error) {
-	absParent, err := filepath.Abs(parent)
-	if err != nil {
-		return false, err
-	}
-	absChild, err := filepath.Abs(child)
-	if err != nil {
-		return false, err
-	}
-	rel, err := filepath.Rel(absParent, absChild)
-	if err != nil {
-		return false, err
-	}
-	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return false, nil
-	}
-	return true, nil
 }
