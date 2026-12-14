@@ -148,7 +148,7 @@ func applyModReplaces(ctx context.Context, absDir string, inWorkspace map[string
 			errs = append(errs, fmt.Errorf("relative path for %s: %w", dir, err))
 			continue
 		}
-		spec := fmt.Sprintf("%s=%s", modPath, rp)
+		spec := fmt.Sprintf("%s=%s", modPath, filepath.ToSlash(rp))
 		if dryRun {
 			fmt.Fprintf(out, "go mod edit --replace %s\n", spec)
 			continue
