@@ -476,7 +476,7 @@ func TestCLIDispatchHelp(t *testing.T) {
 	if err := cli.DispatchWithArgs(t.Context(), "godepmgr", "help"); err != nil && !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("help failed: %v", err)
 	}
-	for _, want := range []string{"modtidy", "update-latest"} {
+	for _, want := range []string{"modreplace", "modtidy", "update-latest"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("help output missing %q:\n%s", want, out.String())
 		}
@@ -630,4 +630,74 @@ func checkUpdatedModuleTidied(t *testing.T, runner *fakeRunner, wantGet runnerCa
 			t.Errorf("ghpr was not updated and should not be tidied: %+v", c)
 		}
 	}
+}
+
+func TestModReplaceRepo(t *testing.T) {
+	base := t.TempDir()
+	ws := filepath.Join(base, "ws")
+	appDir := filepath.Join(ws, "app")
+	libDir := filepath.Join(ws, "lib")
+	unusedDir := filepath.Join(ws, "unused")
+	outsideDir := filepath.Join(base, "outside")
+
+	writeGoMod(t, appDir, "module example.com/ws/app\n\ngo 1.27\n")
+	writeGoMod(t, libDir, "module example.com/ws/lib\n\ngo 1.27\n")
+	writeGoMod(t, unusedDir, "module example.com/ws/unused\n\ngo 1.27\n")
+	writeGoMod(t, outsideDir, "module example.com/outside\n\ngo 1.27\n")
+	writeFile(t, filepath.Join(ws, "go.work"), "go 1.27\n\nuse (\n\t./app\n\t./lib\n\t./unused\n\t../outside\n)\n")
+
+	listJSON := `{"ImportPath":"example.com/ws/app","Deps":["example.com/ws/lib/sub","example.com/outside/pkg","fmt"]}`
+
+	t.Run("requires prefix", func(t *testing.T) {
+		var out bytes.Buffer
+		err := modReplaceRepo(t.Context(), appDir, modReplaceOptions{}, &out, newFakeRunner())
+		if err == nil || !strings.Contains(err.Error(), "--prefix") {
+			t.Fatalf("expected --prefix error, got %v", err)
+		}
+	})
+
+	t.Run("dry run prints go mod edit commands without running them", func(t *testing.T) {
+		runner := newFakeRunner()
+		runner.expect(appDir, "go env GOWORK", runnerResult{stdout: filepath.Join(ws, "go.work") + "\n"})
+		runner.expect(appDir, "go list -json ./...", runnerResult{stdout: listJSON})
+
+		var out bytes.Buffer
+		opts := modReplaceOptions{
+			options: options{DryRun: true},
+			Prefix:  "example.com/",
+		}
+		if err := modReplaceRepo(t.Context(), appDir, opts, &out, runner); err != nil {
+			t.Fatalf("modReplaceRepo dry-run: %v", err)
+		}
+		want := "go mod edit --replace example.com/ws/lib=../lib\n"
+		if out.String() != want {
+			t.Errorf("got %q, want %q", out.String(), want)
+		}
+		for _, c := range runner.calls {
+			if strings.HasPrefix(c.args, "go mod edit") {
+				t.Errorf("dry run executed %+v", c)
+			}
+		}
+	})
+
+	t.Run("applies replace for matching workspace modules", func(t *testing.T) {
+		runner := newFakeRunner()
+		runner.expect(appDir, "go env GOWORK", runnerResult{stdout: filepath.Join(ws, "go.work") + "\n"})
+		runner.expect(appDir, "go list -json ./...", runnerResult{stdout: listJSON})
+
+		var out bytes.Buffer
+		opts := modReplaceOptions{
+			Prefix: "example.com/",
+		}
+		if err := modReplaceRepo(t.Context(), appDir, opts, &out, runner); err != nil {
+			t.Fatalf("modReplaceRepo apply: %v", err)
+		}
+		wantCall := runnerCall{dir: appDir, args: "go mod edit --replace example.com/ws/lib=../lib"}
+		if !slices.Contains(runner.calls, wantCall) {
+			t.Errorf("expected %+v in calls, got %+v", wantCall, runner.calls)
+		}
+		if !strings.Contains(out.String(), "applied: go mod edit --replace example.com/ws/lib=../lib") {
+			t.Errorf("unexpected output:\n%s", out.String())
+		}
+	})
 }

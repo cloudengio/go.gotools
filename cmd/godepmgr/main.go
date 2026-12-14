@@ -21,6 +21,10 @@ import (
 const cmdSpec = `name: godepmgr
 summary: manage dependencies across multi-module Go repositories
 commands:
+  - name: modreplace
+    summary: add local replace directives for transitive workspace dependencies
+    args:
+      - "[<dir>] - module directory (defaults to .)"
   - name: modtidy
     summary: run go mod tidy in dependency order across local replace directives
     args:
@@ -39,6 +43,13 @@ type GlobalFlags struct {
 	CwdToGitToplevel bool `subcmd:"cwd-to-git-toplevel,true,run from the git repository top-level directory"`
 }
 
+// ModReplaceFlags are the flags for the modreplace subcommand.
+type ModReplaceFlags struct {
+	Prefix string `subcmd:"prefix,,import path prefix to match (required)"`
+	Pkg    string `subcmd:"pkg,./...,package path passed to go list"`
+	GoWork string `subcmd:"gowork,,path to go.work file (defaults to go env GOWORK or <dir>/go.work)"`
+}
+
 // ModTidyFlags are the flags for the modtidy subcommand.
 type ModTidyFlags struct {
 	ModTidy flags.Enum[tidyMode] `subcmd:"mod-tidy,modreplace,'when to run go mod tidy: always, never, or modreplace'"`
@@ -53,6 +64,9 @@ type UpdateLatestFlags struct {
 
 func createCLI(gf *GlobalFlags) *subcmd.CommandSetYAML {
 	cmdSet := subcmd.MustFromYAML(cmdSpec)
+	cmdSet.Set("modreplace").MustRunner(func(ctx context.Context, values any, args []string) error {
+		return modReplaceCmd(ctx, gf, values, args)
+	}, &ModReplaceFlags{})
 	cmdSet.Set("modtidy").MustRunner(func(ctx context.Context, values any, args []string) error {
 		return modTidyCmd(ctx, gf, values, args)
 	}, &ModTidyFlags{})
@@ -76,6 +90,17 @@ func (gf *GlobalFlags) options() options {
 		Verbose:          gf.Verbose,
 		CwdToGitToplevel: gf.CwdToGitToplevel,
 	}
+}
+
+func modReplaceCmd(ctx context.Context, gf *GlobalFlags, values any, args []string) error {
+	rf := values.(*ModReplaceFlags)
+	opts := modReplaceOptions{
+		options: gf.options(),
+		Prefix:  rf.Prefix,
+		Pkg:     rf.Pkg,
+		GoWork:  rf.GoWork,
+	}
+	return modReplaceRepo(ctx, targetDir(args), opts, os.Stdout, execRunner{})
 }
 
 func modTidyCmd(ctx context.Context, gf *GlobalFlags, values any, args []string) error {
